@@ -1,8 +1,10 @@
 #include <stdlib.h>
+#include <stdio.h>
 #include <string.h>
 #include "algorithmes.h"
 #include "force_brute.h"
 #include "grille.h"
+#include "quadtree.h"
 
 /* ---------- Force brute : pas de structure, on garde juste le monde ---------- */
 
@@ -52,6 +54,67 @@ static int* grille_adapt_kppv(void* s, Point p, int k) {
     return grille_k_plus_proches((Grille*) s, p, k);
 }
 
+/* ---------- Quadtree 2D ---------- */
+
+typedef struct {
+    Monde* monde;
+    Quadtree* racine;
+} IndexQuadtree;
+
+static void* quadtree_adapt_construire(Monde* monde) {
+    IndexQuadtree* index = malloc(sizeof(IndexQuadtree));
+    if (index == NULL) return NULL;
+    index->monde = monde;
+    index->racine = quadtree_construire(monde);
+    if (index->racine == NULL) {
+        free(index);
+        return NULL;
+    }
+    return index;
+}
+
+static void quadtree_adapt_mettre_a_jour(void* s) {
+    IndexQuadtree* index = s;
+    Quadtree* nouveau = quadtree_construire(index->monde);
+    if (nouveau == NULL) {
+        fprintf(stderr, "Quadtree : reconstruction impossible apres deplacement\n");
+        exit(EXIT_FAILURE);
+    }
+    liberer_quadtree(index->racine);
+    index->racine = nouveau;
+}
+
+static void quadtree_adapt_liberer(void* s) {
+    IndexQuadtree* index = s;
+    liberer_quadtree(index->racine);
+    free(index);
+}
+
+static size_t quadtree_adapt_memoire(void* s) {
+    IndexQuadtree* index = s;
+    return sizeof(IndexQuadtree) + quadtree_memoire(index->racine);
+}
+
+static Paire* quadtree_adapt_collisions(void* s, int* nb) {
+    IndexQuadtree* index = s;
+    return quadtree_collisions(index->racine, index->monde, nb);
+}
+
+static int* quadtree_adapt_boite(void* s, Point min, Point max, int* nb) {
+    IndexQuadtree* index = s;
+    return quadtree_objets_dans_boite(index->racine, index->monde, min, max, nb);
+}
+
+static int* quadtree_adapt_cercle(void* s, Point centre, float rayon, int* nb) {
+    IndexQuadtree* index = s;
+    return quadtree_objets_dans_cercle(index->racine, index->monde, centre, rayon, nb);
+}
+
+static int* quadtree_adapt_kppv(void* s, Point p, int k) {
+    IndexQuadtree* index = s;
+    return quadtree_k_plus_proches(index->racine, index->monde, p, k);
+}
+
 
 const Algorithme ALGORITHMES[] = {
     { "force_brute", fb_construire, fb_mettre_a_jour, fb_liberer, fb_memoire,
@@ -60,7 +123,9 @@ const Algorithme ALGORITHMES[] = {
     { "grille", grille_adapt_construire, grille_adapt_mettre_a_jour, grille_adapt_liberer, grille_adapt_memoire,
       grille_adapt_collisions, grille_adapt_boite, grille_adapt_cercle, grille_adapt_kppv },
 
-    /* TODO personne C : { "quadtree", ... }, puis { "octree", ... } */
+    { "quadtree", quadtree_adapt_construire, quadtree_adapt_mettre_a_jour,
+      quadtree_adapt_liberer, quadtree_adapt_memoire, quadtree_adapt_collisions,
+      quadtree_adapt_boite, quadtree_adapt_cercle, quadtree_adapt_kppv },
 };
 
 const int NB_ALGORITHMES = sizeof(ALGORITHMES) / sizeof(ALGORITHMES[0]);
